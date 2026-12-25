@@ -1,6 +1,5 @@
 const TAU = Math.PI * 2;
 const DAY = 86_400_000;
-const IST_OFFSET = 5.5 * 3_600_000;
 const J2000 = Date.UTC(2000, 0, 1, 12);
 const SVG = "http://www.w3.org/2000/svg";
 const phaseNames = [
@@ -12,10 +11,9 @@ function radians(degrees        ) {
   return degrees * Math.PI / 180;
 }
 
-/** Approximate geocentric elongation for the Chennai calendar day, sampled at noon IST. */
+/** Approximate geocentric elongation at this instant, independent of the observer's time zone. */
 export function getMoonPhase(date = new Date()) {
-  const localDay = Math.floor((date.getTime() + IST_OFFSET) / DAY);
-  const days = (localDay * DAY + DAY / 2 - IST_OFFSET - J2000) / DAY;
+  const days = (date.getTime() - J2000) / DAY;
   const solarAnomaly = radians(357.5291 + 0.98560028 * days);
   const lunarAnomaly = radians(134.9634 + 13.06499295 * days);
   const elongation = radians(297.8502 + 12.19074912 * days);
@@ -60,14 +58,22 @@ function nightSide(angle        ) {
   return "M" + edge.concat(terminator.reverse()).join("L") + "Z";
 }
 
-export function initMoons() {
-  const phase = getMoonPhase();
+export function initMoons(now = new Date()) {
+  const phase = getMoonPhase(now);
+  const percent = Math.round(phase.illumination * 100) + "%";
   for (const host of document.querySelectorAll             ("[data-moon]")) {
+    const existing = host.querySelector('svg');
+    const description = `Current moon: ${phase.name}, ${percent} illuminated`;
+    if (existing) {
+      existing.setAttribute("aria-label", description);
+      existing.querySelector("path")?.setAttribute("d", nightSide(phase.angle));
+      continue;
+    }
     const svg = document.createElementNS(SVG, "svg");
     svg.setAttribute("viewBox", "0 0 320 216");
     svg.setAttribute("preserveAspectRatio", "xMidYMid slice");
     svg.setAttribute("role", "img");
-    svg.setAttribute("aria-label", `Today's moon in Chennai: ${phase.name}`);
+    svg.setAttribute("aria-label", description);
     svg.setAttribute("width", "100%");
     svg.setAttribute("height", "100%");
     svg.style.display = "block";
@@ -84,5 +90,8 @@ export function initMoons() {
   }
   for (const label of document.querySelectorAll             ("[data-moon-phase]")) {
     label.textContent = phase.name;
+  }
+  for (const label of document.querySelectorAll             ("[data-illumination]")) {
+    label.textContent = percent;
   }
 }

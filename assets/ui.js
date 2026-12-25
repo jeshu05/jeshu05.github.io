@@ -63,12 +63,48 @@ document.addEventListener('click',event=>{
 reduced.addEventListener('change',apply);
 document.addEventListener('visibilitychange',scheduleFlips);
 window.addEventListener('pageshow',()=>{try{const s=JSON.parse(localStorage.getItem(key)||'null');if(s)Object.assign(pref,s)}catch{}apply()});
-initMoons();
-function tick(){
- const time=document.querySelector                 ('[data-time]');
- if(time){time.textContent=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Kolkata',hour:'2-digit',minute:'2-digit'}).format(new Date());time.dateTime=new Date().toISOString();}
+const time=document.querySelector                 ('[data-time]');
+const zone=document.querySelector             ('[data-zone]');
+const hasMoon=!!document.querySelector('[data-moon]');
+let lastMoonUpdate=-Infinity;
+let clockTimer       ;
+
+// Re-read the device zone each minute so a travel or settings change needs no reload.
+function localClock(now     ){
+ const two=(value       )=>String(value).padStart(2,'0');
+ const clock=two(now.getHours())+':'+two(now.getMinutes());
+ let label='local';
+ try{
+   const id=new Intl.DateTimeFormat().resolvedOptions().timeZone;
+   // Use the zone's reference place, never infer a visitor's exact city.
+   if(id==='Asia/Calcutta'||id==='Asia/Kolkata')label='india';
+   else if(id==='Asia/Katmandu')label='kathmandu';
+   else if(id==='UTC'||id==='Etc/UTC'||id==='Etc/GMT'||id==='GMT')label='utc';
+   else if(id?.includes('/')&&!id.startsWith('Etc/')){
+     label=id.split('/').at(-1) .replaceAll('_',' ').toLowerCase();
+   }
+ }catch{/* The device clock still works if zone names are unavailable. */}
+ return {clock,label};
 }
-tick();window.setInterval(tick,30000);apply();
+function tick(){
+ clearTimeout(clockTimer);
+ if(document.hidden)return;
+ const now=new Date();
+ if(time&&zone){
+   const {clock,label}=localClock(now);
+   time.textContent=clock;
+   time.dateTime=now.toISOString();
+   zone.textContent=label;
+ }
+ if(hasMoon&&Math.abs(now.getTime()-lastMoonUpdate)>=300_000){
+   initMoons(now);
+   lastMoonUpdate=now.getTime();
+ }
+ clockTimer=window.setTimeout(tick,60_000-now.getTime()%60_000);
+}
+document.addEventListener('visibilitychange',tick);
+window.addEventListener('pageshow',tick);
+tick();apply();
 
 for(const wrap of document.querySelectorAll             ('.panorama-wrap')){
  const track=wrap.querySelector             ('.panorama') ;
